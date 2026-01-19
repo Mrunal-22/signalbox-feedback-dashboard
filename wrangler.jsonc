@@ -1,0 +1,26 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "signalbox",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-09-27",
+	"compatibility_flags": [
+	  "global_fetch_strictly_public"
+	],
+	"assets": {
+	  "directory": "./public"
+	},
+	"observability": {
+	  "enabled": true
+	},
+  
+	"d1_databases": [
+	  {
+		"binding": "feedback_db", "database_name": "feedback_db", "database_id": "5ed434f3-3359-46e5-bc0c-bd67cb57887c"
+	  }
+	],
+  
+	"ai": {
+	  "binding": "AI"
+	}
+  }
+  

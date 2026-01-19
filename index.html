@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feedback Dashboard</title>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; background-color: #f5f7fa; color: #333; }
+  h1 { color: #2c3e50; text-align: center; margin-bottom: 30px; }
+  h2 { color: #4f46e5; margin-bottom: 15px; }
+
+  input, select, textarea, button {
+    padding: 8px; margin: 5px 0; width: 100%; box-sizing: border-box;
+    border-radius: 5px; border: 1px solid #ccc;
+  }
+  textarea { resize: vertical; }
+  button { background-color: #4f46e5; color: white; border: none; cursor: pointer; transition: background-color 0.2s; }
+  button:hover { background-color: #3730a3; }
+
+  .feedback-form, .summary { max-width: 700px; margin: 0 auto 30px auto; background-color: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+  #status { margin-top: 10px; font-weight: bold; }
+
+  /* Metrics */
+  .metrics { display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px; }
+  .metric-card { flex: 1 1 150px; background-color: #e0e7ff; border-radius: 10px; padding: 15px 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); text-align: center; }
+  .metric-card h3 { margin: 0 0 5px 0; color: #4f46e5; }
+  .metric-card p { margin: 0; font-size: 1.2em; font-weight: bold; }
+
+  /* Feedback cards */
+  .cards-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-top: 15px; }
+  .card { background-color: #e0e7ff; border-radius: 10px; padding: 15px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); transition: transform 0.2s; position: relative; }
+  .card:hover { transform: translateY(-3px); }
+  .card h3 { margin: 0 0 8px 0; color: #4f46e5; }
+
+  .badge { position: absolute; top: 15px; right: 15px; padding: 4px 8px; border-radius: 12px; font-size: 0.8em; font-weight: bold; color: white; }
+  .badge.Discord { background-color: #7289da; }
+  .badge.Email { background-color: #1e3a8a; }
+  .badge.GitHub { background-color: #24292f; }
+  .badge.SupportTicket { background-color: #dc2626; }
+
+  .collapsible { background-color: #c7d2fe; cursor: pointer; padding: 8px 12px; border: none; border-radius: 5px; text-align: left; width: 100%; margin-top: 8px; }
+  .active, .collapsible:hover { background-color: #a5b4fc; }
+
+  .content { display: none; padding: 10px; margin-top: 5px; background-color: #f3f4f6; border-left: 3px solid #4f46e5; border-radius: 5px; white-space: pre-wrap; }
+
+  /* Sentiment indicator */
+  .sentiment { font-weight: bold; padding: 2px 6px; border-radius: 5px; color: white; margin-right: 5px; }
+  .positive { background-color: #16a34a; }
+  .neutral  { background-color: #eab308; }
+  .negative { background-color: #dc2626; }
+</style>
+</head>
+<body>
+<h1>Feedback Dashboard</h1>
+
+<div class="feedback-form">
+  <h2>Submit Feedback</h2>
+  <select id="source">
+    <option value="Discord">Discord</option>
+    <option value="Email">Email</option>
+    <option value="GitHub">GitHub</option>
+    <option value="Support Ticket">Support Ticket</option>
+  </select>
+  <textarea id="text" rows="3" placeholder="Enter feedback here..."></textarea>
+  <button onclick="submitFeedback()">Submit Feedback</button>
+  <p id="status"></p>
+</div>
+
+<div class="summary">
+  <h2>Summary</h2>
+  <div class="metrics" id="metrics"></div>
+  <button onclick="loadSummary()">Refresh Dashboard</button>
+  <div class="cards-container" id="summaryOutput"></div>
+</div>
+
+<script>
+const backendUrl = 'https://signalbox.signalbox-feedback.workers.dev'; // update to your deployed Worker
+
+async function submitFeedback() {
+  const source = document.getElementById('source').value;
+  const text = document.getElementById('text').value;
+  const timestamp = new Date().toISOString();
+
+  if (!text) { alert('Please enter feedback text.'); return; }
+
+  try {
+    const res = await fetch(`${backendUrl}/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source, text, timestamp })
+    });
+    const data = await res.json();
+    document.getElementById('status').textContent = 'Submitted ✅';
+    document.getElementById('text').value = '';
+    console.log('Feedback submitted:', data);
+  } catch (err) {
+    console.error(err);
+    document.getElementById('status').textContent = 'Error submitting feedback ❌';
+  }
+}
+
+// Improved sentiment detection (no nulls)
+function detectSentiment(text) {
+  const negativeKeywords = ["not clear", "confusing", "hard to use", "poor", "incorrect", "frustrating", "difficult"];
+  const positiveKeywords = ["excellent", "good", "clear", "easy", "great", "smooth", "intuitive"];
+  const lowerText = text.toLowerCase();
+
+  if (negativeKeywords.some(k => lowerText.includes(k))) return { label: "Negative", cls: "negative" };
+  if (positiveKeywords.some(k => lowerText.includes(k))) return { label: "Positive", cls: "positive" };
+  return { label: "Neutral", cls: "neutral" }; // always return a valid sentiment
+}
+
+async function loadSummary() {
+  try {
+    const res = await fetch(`${backendUrl}/summary`);
+    const data = await res.json();
+
+    // Metrics
+    const metricsDiv = document.getElementById('metrics');
+    metricsDiv.innerHTML = '';
+
+    const totalCard = document.createElement('div');
+    totalCard.className = 'metric-card';
+    totalCard.innerHTML = `<h3>Total Feedback</h3><p>${data.totalFeedback || 0}</p>`;
+    metricsDiv.appendChild(totalCard);
+
+    if(data.bySource){
+      for(const [source, count] of Object.entries(data.bySource)){
+        const card = document.createElement('div');
+        card.className = 'metric-card';
+        card.innerHTML = `<h3>${source}</h3><p>${count}</p>`;
+        metricsDiv.appendChild(card);
+      }
+    }
+
+    if(data.sentimentCounts){
+      for(const [sentiment, count] of Object.entries(data.sentimentCounts)){
+        const card = document.createElement('div');
+        card.className = 'metric-card';
+        card.innerHTML = `<h3>${sentiment.charAt(0).toUpperCase() + sentiment.slice(1)}</h3><p>${count}</p>`;
+        metricsDiv.appendChild(card);
+      }
+    }
+
+    // Feedback cards
+    const container = document.getElementById('summaryOutput');
+    container.innerHTML = '';
+    const recent = data.recentFeedback;
+    if(!recent || recent.length === 0){
+      container.innerHTML = '<p>No summary available.</p>';
+      return;
+    }
+
+    recent.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const title = document.createElement('h3');
+      title.textContent = item.theme || 'Feedback';
+      card.appendChild(title);
+
+      if(item.source){
+        const badge = document.createElement('span');
+        const className = item.source.replace(/\s+/g,'');
+        badge.className = `badge ${className}`;
+        badge.textContent = item.source;
+        card.appendChild(badge);
+      }
+
+      const sentimentInfo = detectSentiment(item.text);
+      const desc = document.createElement('p');
+      desc.innerHTML = `<span class="sentiment ${sentimentInfo.cls}">${sentimentInfo.label}</span>: ${item.text}`;
+      card.appendChild(desc);
+
+      const details = `Urgency: ${item.urgency}\nTimestamp: ${new Date(item.timestamp).toLocaleString()}`;
+      const collapsible = document.createElement('button');
+      collapsible.className = 'collapsible';
+      collapsible.textContent = 'View Details';
+      card.appendChild(collapsible);
+
+      const content = document.createElement('div');
+      content.className = 'content';
+      content.textContent = details;
+      card.appendChild(content);
+
+      collapsible.addEventListener('click', function(){
+        this.classList.toggle('active');
+        content.style.display = content.style.display === 'block' ? 'none' : 'block';
+      });
+
+      container.appendChild(card);
+    });
+
+  } catch(err){
+    console.error(err);
+    document.getElementById('summaryOutput').innerHTML = '<p>Error loading summary ❌</p>';
+  }
+}
+</script>
+</body>
+</html>
